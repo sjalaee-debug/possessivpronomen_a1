@@ -87,7 +87,7 @@ const OWNERS=[
  {p:1,stem:"dein",names:["Du"],hint:n=>"du"},
  {p:2,stem:"sein",names:["Tom","Ali","Herr Schmidt","Peter"],hint:n=>n+" = er"},
  {p:2,stem:"ihr",names:["Anna","Lisa","Frau Müller","Maria"],hint:n=>n+" = sie"},
- {p:2,stem:"sein",names:["Das Baby","Das Mädchen"],hint:n=>n.charAt(0).toLowerCase()+n.slice(1)+" = es"},
+ {p:2,stem:"sein",noNoun:["Kind","Kinder"],names:["Das Mädchen","Das Kind"],hint:n=>n.charAt(0).toLowerCase()+n.slice(1)+" = es"},
  {p:3,stem:"unser",names:["Wir"],hint:n=>"wir"},
  {p:4,stem:"euer",names:["Ihr"],hint:n=>"ihr (mehrere Personen, informell)"},
  {p:5,stem:"ihr",names:["Maria und Peter","Tom und Anna","Herr und Frau Müller"],hint:n=>n+" = sie (Plural)"},
@@ -107,35 +107,43 @@ const THING=[
 ].map(x=>({...x,cat:"T"}));
 const NOUNS=PERSON.concat(ANIM,THING);
 
-/* c: P = Person, A = Tier, T = Sache; sep = trennbarer Teil; only = nur diese Nomen */
+const chance=p=>Math.random()<p;
 const HABEN=["habe","hast","hat","haben","habt","haben"];
 const SEIN=["bin","bist","ist","sind","seid","sind"];
+const MOEGEN=["mag","magst","mag","mögen","mögt","mögen"];
+const HAVE_OK=["Schlüssel","Handy","Brille","Tasche","Uhr","Stift","Heft","Buch","Stifte","Hefte","Bücher","Taschen"];
+/* c: P = Person, A = Tier, T = Sache | sep = trennbarer Teil | only/no = Nomen-Filter
+   noA = nicht, wenn Besitzer = Subjekt | noB = nicht, wenn Besitzer ≠ Subjekt | noAdv = keine Zeitangabe vorn */
 const VB=[
- {f:HABEN,c:"PAT"},
- {s:"such",c:"PAT"},
- {f:["sehe","siehst","sieht","sehen","seht","sehen"],c:"PAT"},
- {s:"lieb",c:"PA"},
- {f:["mag","magst","mag","mögen","mögt","mögen"],c:"PA"},
- {f:["mag","magst","mag","mögen","mögt","mögen"],c:"T",only:["Kaffee","Tee"]},
- {s:"besuch",c:"P"},{s:"kenn",c:"P"},{s:"frag",c:"P"},
+ {f:HABEN,c:"T",only:HAVE_OK,noAdv:1},
+ {s:"such",c:"PAT",no:["Kaffee","Tee","Wohnung"]},
+ {f:["sehe","siehst","sieht","sehen","seht","sehen"],c:"PA"},
+ {s:"lieb",c:"PA",noB:1},
+ {f:MOEGEN,c:"PA"},
+ {f:MOEGEN,c:"T",only:["Kaffee","Tee"]},
+ {s:"besuch",c:"P"},{s:"frag",c:"P"},
+ {s:"kenn",c:"PA",noA:1},
  {f:["treffe","triffst","trifft","treffen","trefft","treffen"],c:"P"},
  {f:["lade","lädst","lädt","laden","ladet","laden"],c:"P",sep:"ein"},
  {s:"ruf",c:"P",sep:"an"},{s:"hol",c:"P",sep:"ab"},
- {s:"find",t:1,c:"TA"},
- {s:"brauch",c:"T"},{s:"kauf",c:"T"},
- {f:["nehme","nimmst","nimmt","nehmen","nehmt","nehmen"],c:"T"},
- {s:"verlier",c:"T"},
- {f:["vergesse","vergisst","vergisst","vergessen","vergesst","vergessen"],c:"T"},
- {s:"bring",c:"T",sep:"mit"},
+ {s:"find",t:1,c:"TA",no:["Wohnung","Kaffee","Tee"]},
+ {s:"brauch",c:"T",no:["Wohnung"]},
+ {s:"verkauf",c:"T",only:["Auto","Fahrrad","Handy","Wohnung","Buch","Bücher","Tasche","Uhr"],noB:1},
+ {f:["nehme","nimmst","nimmt","nehmen","nehmt","nehmen"],c:"T",no:["Wohnung"]},
+ {s:"verlier",c:"T",no:["Kaffee","Tee"],noAdv:1},
+ {f:["vergesse","vergisst","vergisst","vergessen","vergesst","vergessen"],c:"T",no:["Wohnung"],noAdv:1},
+ {s:"bring",c:"T",sep:"mit",no:["Wohnung"]},
  {f:["lese","liest","liest","lesen","lest","lesen"],c:"T",only:["Buch","Heft","Bücher","Hefte"]},
  {s:"trink",c:"T",only:["Kaffee","Tee"]}
 ];
+const vbKey=v=>v.s||v.f[0];
 function conj(vb,p){
   if(vb.f)return vb.f[p];
   const E=vb.t?["e","est","et","en","et","en"]:["e","st","t","en","t","en"];
   return vb.s+E[p];
 }
 const V={zeig:{s:"zeig"},wohn:{s:"wohn"},komm:{s:"komm"},such:{s:"such"},hab:{f:HABEN}};
+const ADV=["Heute","Am Samstag","Jetzt","Am Abend"];
 const ADD=(stem,e)=>(stem==="euer"&&e)?"eur"+e:stem+e;
 const END={nom:{m:"",f:"e",n:"",pl:"e"},akk:{m:"en",f:"e",n:"",pl:"e"}};
 const PARTNER={mein:"dein",dein:"mein",sein:"ihr",ihr:"sein",unser:"euer",euer:"unser",Ihr:"ihr"};
@@ -143,42 +151,94 @@ const GL={m:"maskulin",f:"feminin",n:"neutral",pl:"Plural"};
 const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
 const lowerSubj=n=>(["Ich","Du","Wir","Ihr"].includes(n)||n.startsWith("Das "))?n.charAt(0).toLowerCase()+n.slice(1):n;
 
-function nomSentence(ow,name,noun){
-  const pl=noun.g==="pl",be=pl?"sind":"ist",hei=pl?"heißen":"heißt",N=noun.w;
+/* wählt bevorzugt selten benutzte Einträge und nie den direkten Vorgänger */
+function leastUsed(list,cnt,last,key){
+  let l=list.filter(x=>key(x)!==last);if(!l.length)l=list;
+  const m=Math.min(...l.map(x=>cnt[key(x)]||0));
+  return pick(l.filter(x=>(cnt[key(x)]||0)===m));
+}
+
+function nomSentence(ow,name,noun,st){
+  const pl=noun.g==="pl",be=pl?"sind":"ist",hei=pl?"heißen":"heißt",woh=pl?"wohnen":"wohnt",N=noun.w;
   const living=noun.cat!=="T",p=ow.p,fr=[];
+  const adj=pick((N==="Kaffee"||N==="Tee")?["heiß","gut"]:["neu","alt","klein"]);
   if(ow.formal){
-    fr.push({t:name+", "+be+" das ___ "+N+"?"});
-    fr.push({t:name+", zeigen Sie ein Foto? "+cap(be)+" das ___ "+N+"?"});
-    if(living)fr.push({t:name+", wie "+hei+" ___ "+N+"?"});
-    else fr.push({t:name+", wo "+be+" ___ "+N+"?"});
+    fr.push({id:"f-das",t:name+", "+be+" das ___ "+N+"?"});
+    fr.push({id:"f-foto",t:name+", zeigen Sie ein Foto? "+cap(be)+" das ___ "+N+"?"});
+    if(living){
+      fr.push({id:"f-wie",t:name+", wie "+hei+" ___ "+N+"?"});
+      fr.push({id:"f-wohnt",t:name+", wo "+woh+" ___ "+N+"?"});
+    }else{
+      fr.push({id:"f-wo",t:name+", wo "+be+" ___ "+N+"?"});
+      fr.push({id:"f-adj",t:name+", "+be+" ___ "+N+" "+adj+"?"});
+    }
   }else{
     const S=name;
-    fr.push({t:S+" "+conj(V.zeig,p)+" ein Foto. Das "+be+" ___ "+N+"."});
+    fr.push({id:"foto",t:S+" "+conj(V.zeig,p)+" ein Foto. Das "+be+" ___ "+N+"."});
     if(living){
-      fr.push({t:S+" "+conj(V.wohn,p)+" in Berlin. ___ "+N+" "+be+" in Hamburg.",i:1});
-      fr.push({t:S+" "+conj(V.komm,p)+" aus Spanien. ___ "+N+" "+be+" auch aus Spanien.",i:1});
-      fr.push({t:S+" "+SEIN[p]+" müde. ___ "+N+" "+be+" auch müde.",i:1});
+      fr.push({id:"wohn",t:S+" "+conj(V.wohn,p)+" in Berlin. ___ "+N+" "+be+" in Hamburg.",i:1});
+      fr.push({id:"komm",t:S+" "+conj(V.komm,p)+" aus Spanien. ___ "+N+" "+be+" auch aus Spanien.",i:1});
+      fr.push({id:"muede",t:S+" "+SEIN[p]+" müde. ___ "+N+" "+be+" auch müde.",i:1});
     }else{
-      fr.push({t:S+" "+conj(V.hab,p)+" ein Problem: ___ "+N+" "+be+" weg.",i:1});
-      fr.push({t:S+" "+conj(V.such,p)+" etwas. Wo "+be+" ___ "+N+"?"});
+      if(N!=="Wohnung")fr.push({id:"problem",t:S+" "+conj(V.hab,p)+" ein Problem: ___ "+N+" "+be+" weg.",i:1});
+      if(N!=="Wohnung")fr.push({id:"suchwo",t:S+" "+conj(V.such,p)+" etwas. Wo "+be+" ___ "+N+"?"});
+    }
+    if(p===2||p===5){ /* Besitzer wird vorgestellt, das Subjekt des Satzes ist das Nomen */
+      const intro="Das "+(p===5?"sind ":"ist ")+lowerSubj(name)+".";
+      if(living){
+        fr.push({id:"i-wohnt",diff:1,t:intro+" ___ "+N+" "+woh+" in Berlin.",i:1});
+        fr.push({id:"i-nett",diff:1,t:intro+" ___ "+N+" "+be+" nett.",i:1});
+        fr.push({id:"i-wie",diff:1,t:intro+" Wie "+hei+" ___ "+N+"?"});
+      }else{
+        fr.push({id:"i-adj",diff:1,t:intro+" ___ "+N+" "+be+" "+adj+".",i:1});
+      }
+    }
+    if(p===1){
+      const voc=pick(["Tim","Lena","Ali"]);
+      fr.push({id:"v-das",diff:1,t:voc+", "+be+" das ___ "+N+"?"});
+      if(living)fr.push({id:"v-wie",diff:1,t:voc+", wie "+hei+" ___ "+N+"?"});
+      else fr.push({id:"v-wo",diff:1,t:voc+", wo "+be+" ___ "+N+"?"});
     }
   }
-  return pick(fr);
+  const f=leastUsed(fr,st.frames,st.lf,x=>x.id);
+  return{t:f.t,i:f.i,fk:f.id,diff:f.diff};
 }
-function akkSentence(ow,name,noun){
-  const cand=VB.filter(v=>v.c.includes(noun.cat)&&(!v.only||v.only.includes(noun.w)));
-  const vb=pick(cand),vf=conj(vb,ow.p),part=vb.sep?" "+vb.sep:"";
-  if(ow.formal)return{t:name+", "+vf+" Sie ___ "+noun.w+part+"?"};
-  if(Math.random()<.4){
-    const adv=pick(["Heute","Morgen","Am Samstag","Jetzt","Am Abend"]);
-    return{t:adv+" "+vf+" "+lowerSubj(name)+" ___ "+noun.w+part+"."};
+
+function akkSentence(ow,name,noun,st,mode){
+  const cand=VB.filter(v=>v.c.includes(noun.cat)&&(!v.only||v.only.includes(noun.w))&&!(v.no&&v.no.includes(noun.w))&&!(mode==="A"&&v.noA)&&!(mode==="B"&&v.noB));
+  const vb=leastUsed(cand,st.verbs,st.lv,vbKey);
+  const part=vb.sep?" "+vb.sep:"",N=noun.w,vk=vbKey(vb);
+  let t;
+  if(mode==="A"){
+    const vf=conj(vb,ow.p);
+    if(ow.formal)t=name+", "+vf+" Sie ___ "+N+part+"?";
+    else if(!vb.noAdv&&chance(.4))t=pick(ADV)+" "+vf+" "+lowerSubj(name)+" ___ "+N+part+".";
+    else t=name+" "+vf+" ___ "+N+part+".";
+  }else{ /* Besitzer ≠ Subjekt */
+    let intro="",Y,yp,q=false;
+    if(ow.formal){Y="ich";yp=0;intro=name+", ";}
+    else if(ow.p===0||ow.p===3){Y="Du";yp=1;q=true;}
+    else if(ow.p===1){Y="Ich";yp=0;}
+    else if(ow.p===4){const o=pick([["Ich",0],["Wir",3]]);Y=o[0];yp=o[1];}
+    else{
+      intro="Das "+(ow.p===5?"sind ":"ist ")+lowerSubj(name)+". ";
+      const o=pick([["Ich",0],["Du",1],["Wir",3],["Ihr",4]]);Y=o[0];yp=o[1];
+      q=yp===1&&chance(.5);
+    }
+    const vf=conj(vb,yp);
+    if(ow.formal)t=intro+"ich "+vf+" ___ "+N+part+".";
+    else if(q)t=intro+cap(vf)+" du ___ "+N+part+"?";
+    else if(!vb.noAdv&&chance(.4))t=intro+pick(ADV)+" "+vf+" "+lowerSubj(Y)+" ___ "+N+part+".";
+    else t=intro+Y+" "+vf+" ___ "+N+part+".";
   }
-  return{t:name+" "+vf+" ___ "+noun.w+part+"."};
+  return{t,vk};
 }
-function make(ow,kas,g){
+
+function make(ow,kas,g,st){
   const name=pick(ow.names);
-  const noun=pick(NOUNS.filter(x=>x.g===g));
-  const fr=kas==="akk"?akkSentence(ow,name,noun):nomSentence(ow,name,noun);
+  const mode=(kas==="akk"&&chance(.5))?"B":"A";
+  const noun=pick(NOUNS.filter(x=>x.g===g&&!(ow.noNoun&&ow.noNoun.includes(x.w))&&!(mode==="B"&&x.w==="Wohnung")));
+  const fr=kas==="akk"?akkSentence(ow,name,noun,st,mode):nomSentence(ow,name,noun,st);
   const e=END[kas][noun.g],fix=s=>fr.i?cap(s):s;
   const correct=fix(ADD(ow.stem,e));
   const e2=pick(["","e","en"].filter(x=>x!==e));
@@ -187,21 +247,26 @@ function make(ow,kas,g){
   const kTxt=kas==="nom"?"Nominativ":"Akkusativ (Wen oder was …?)";
   let ex="Besitzer: "+ow.hint(name)+" → „"+ow.stem+"“. „"+noun.w+"“ ist "+GL[noun.g]+" ("+kTxt+") → "+endTxt+": "+correct+" "+noun.w+".";
   if(kas==="akk"&&e!=="en")ex+=" Nur maskuline Nomen verändern sich im Akkusativ.";
-  return{s:fr.t,h:"Hinweis: "+ow.hint(name),o:opts,a:opts.indexOf(correct),e:ex};
+  if(mode==="B"||fr.diff)ex+=" Achtung: Das Besitzwort richtet sich nach dem Besitzer, nicht nach dem Subjekt des Satzes.";
+  return{s:fr.t,h:"Besitzer: "+ow.hint(name),o:opts,a:opts.indexOf(correct),e:ex,vk:fr.vk,fk:fr.fk};
 }
 
 /* 20 Fragen, die alles abdecken: jeder Besitzer (9 Typen) mind. 2x,
-   jede Kombination aus Kasus (Nom./Akk.) und Genus (m/f/n/Pl.) 2x */
+   jede Kombination aus Kasus (Nom./Akk.) und Genus (m/f/n/Pl.) 2x.
+   Verben und Satzmuster wechseln: nie dasselbe direkt hintereinander. */
 function build(){
   const ownersL=shuffle(OWNERS.concat(OWNERS,shuffle(OWNERS).slice(0,2)));
   const combos=[];
   ["nom","akk"].forEach(k=>["m","f","n","pl"].forEach(g=>combos.push([k,g],[k,g])));
   while(combos.length<20)combos.push([pick(["nom","akk"]),pick(["m","f","n","pl"])]);
   const comboL=shuffle(combos),seen=new Set(),out=[];
+  const st={verbs:{},frames:{},lv:null,lf:null};
   for(let k=0;k<20;k++){
     let q,t=0;
-    do{q=make(ownersL[k],comboL[k][0],comboL[k][1])}while(seen.has(q.s)&&t++<50);
+    do{q=make(ownersL[k],comboL[k][0],comboL[k][1],st)}while(seen.has(q.s)&&t++<50);
     seen.add(q.s);out.push(q);
+    if(q.vk){st.verbs[q.vk]=(st.verbs[q.vk]||0)+1;st.lv=q.vk}
+    if(q.fk){st.frames[q.fk]=(st.frames[q.fk]||0)+1;st.lf=q.fk}
   }
   return out;
 }
