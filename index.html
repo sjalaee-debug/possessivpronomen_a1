@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quiz A1: Possessivpronomen</title>
+<style>
+:root{--bg:#f6f8fb;--card:#fff;--ink:#1d2a3a;--mute:#5b6b7e;--line:#d5dde8;--accent:#2b4c7e;--ok:#1f7a4d;--okbg:#e3f4ea;--no:#b3261e;--nobg:#fbe7e5;--hi:#f2b134}
+@media (prefers-color-scheme:dark){:root{--bg:#121a24;--card:#1b2633;--ink:#e8eef5;--mute:#9fb0c3;--line:#2f3d4f;--accent:#8fb3e8;--ok:#6fd3a0;--okbg:#17372a;--no:#ff9b94;--nobg:#432220;--hi:#f2b134}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:640px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:1.6rem;margin:8px 0 4px}
+.sub{color:var(--mute);margin:0 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:16px}
+details summary{cursor:pointer;font-weight:600}
+table{border-collapse:collapse;width:100%;margin-top:12px;font-size:.95rem}
+th,td{border:1px solid var(--line);padding:6px 8px;text-align:left}
+th{background:var(--bg)}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-bottom:6px}
+.bar i{display:block;height:100%;background:var(--accent);width:0;transition:width .3s}
+.count{color:var(--mute);font-size:.9rem;margin-bottom:14px}
+.q{font-size:1.25rem;margin:0 0 6px}
+.hint{color:var(--mute);font-size:.95rem;margin:0 0 14px}
+.opts{display:grid;gap:10px}
+button{font:inherit;color:inherit;cursor:pointer}
+.opt{text-align:left;padding:12px 14px;border:2px solid var(--line);border-radius:10px;background:var(--card)}
+.opt:hover:not(:disabled){border-color:var(--accent)}
+.opt:focus-visible,.next:focus-visible,summary:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+.opt.ok{border-color:var(--ok);background:var(--okbg)}
+.opt.no{border-color:var(--no);background:var(--nobg)}
+.opt:disabled{cursor:default}
+.fb{margin-top:14px;padding:12px 14px;border-radius:10px;border-left:5px solid}
+.fb.ok{background:var(--okbg);border-color:var(--ok)}
+.fb.no{background:var(--nobg);border-color:var(--no)}
+.fb b{display:block;margin-bottom:2px}
+.next{margin-top:14px;padding:12px 20px;border:0;border-radius:10px;background:var(--accent);color:#fff;font-weight:600}
+.start .next{margin:6px 8px 0 0}
+@media (prefers-color-scheme:dark){.next{color:#0d1520}}
+.note{font-size:3.2rem;font-weight:700;line-height:1;margin:4px 0}
+.rev{padding:10px 0;border-top:1px solid var(--line)}
+.rev:first-child{border-top:0}
+.rev small{color:var(--mute);display:block}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>Possessivartikel A1</h1>
+<p class="sub">mein, dein, sein, ihr, unser, euer, ihr/Ihr – bei jedem Start neue Sätze, mit Erklärung und Note am Ende</p>
+
+<details class="card">
+<summary>Merkhilfe anzeigen</summary>
+<table>
+<tr><th>Person</th><th>maskulin / neutral</th><th>feminin / Plural</th><th>Akk. maskulin</th></tr>
+<tr><td>ich</td><td>mein</td><td>meine</td><td>meinen</td></tr>
+<tr><td>du</td><td>dein</td><td>deine</td><td>deinen</td></tr>
+<tr><td>er / es</td><td>sein</td><td>seine</td><td>seinen</td></tr>
+<tr><td>sie (Sg.)</td><td>ihr</td><td>ihre</td><td>ihren</td></tr>
+<tr><td>wir</td><td>unser</td><td>unsere</td><td>unseren</td></tr>
+<tr><td>ihr</td><td>euer</td><td>eure</td><td>euren</td></tr>
+<tr><td>sie (Pl.) / Sie</td><td>ihr / Ihr</td><td>ihre / Ihre</td><td>ihren / Ihren</td></tr>
+</table>
+<p class="hint">Die Endung richtet sich nach dem Nomen (Genus, Numerus, Kasus), das Possessivwort nach dem Besitzer.</p>
+</details>
+
+<section id="quiz" class="card">
+<div class="bar"><i id="prog"></i></div>
+<div class="count" id="count"></div>
+<p class="q" id="q"></p>
+<p class="hint" id="hint"></p>
+<div class="opts" id="opts"></div>
+<div id="fb" class="fb hidden" role="status"></div>
+<button class="next hidden" id="next"></button>
+</section>
+
+<section id="result" class="card hidden"></section>
+</main>
+
+<script>
+/* ---------- Generator ---------- */
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+
+const OWNERS=[
+ {p:0,stem:"mein",names:["Ich"],hint:n=>"ich"},
+ {p:1,stem:"dein",names:["Du"],hint:n=>"du"},
+ {p:2,stem:"sein",names:["Tom","Ali","Herr Schmidt","Peter"],hint:n=>n+" = er"},
+ {p:2,stem:"ihr",names:["Anna","Lisa","Frau Müller","Maria"],hint:n=>n+" = sie"},
+ {p:2,stem:"sein",names:["Das Baby","Das Mädchen"],hint:n=>n.charAt(0).toLowerCase()+n.slice(1)+" = es"},
+ {p:3,stem:"unser",names:["Wir"],hint:n=>"wir"},
+ {p:4,stem:"euer",names:["Ihr"],hint:n=>"ihr (mehrere Personen, informell)"},
+ {p:5,stem:"ihr",names:["Maria und Peter","Tom und Anna","Herr und Frau Müller"],hint:n=>n+" = sie (Plural)"},
+ {p:5,stem:"Ihr",formal:true,names:["Herr Weber","Frau Weber","Frau Yilmaz","Herr Schneider"],hint:n=>"formell: Sie"}
+];
+const PERSON=[
+ {w:"Bruder",g:"m"},{w:"Freund",g:"m"},{w:"Lehrer",g:"m"},
+ {w:"Schwester",g:"f"},{w:"Freundin",g:"f"},{w:"Lehrerin",g:"f"},
+ {w:"Kind",g:"n"},{w:"Eltern",g:"pl"},{w:"Großeltern",g:"pl"},{w:"Kinder",g:"pl"},{w:"Freunde",g:"pl"}
+].map(x=>({...x,cat:"P"}));
+const ANIM=[{w:"Hund",g:"m"},{w:"Katze",g:"f"}].map(x=>({...x,cat:"A"}));
+const THING=[
+ {w:"Stift",g:"m"},{w:"Schlüssel",g:"m"},{w:"Kaffee",g:"m"},{w:"Tee",g:"m"},
+ {w:"Tasche",g:"f"},{w:"Brille",g:"f"},{w:"Uhr",g:"f"},{w:"Wohnung",g:"f"},
+ {w:"Buch",g:"n"},{w:"Handy",g:"n"},{w:"Auto",g:"n"},{w:"Fahrrad",g:"n"},{w:"Heft",g:"n"},
+ {w:"Bücher",g:"pl"},{w:"Stifte",g:"pl"},{w:"Taschen",g:"pl"},{w:"Hefte",g:"pl"}
+].map(x=>({...x,cat:"T"}));
+const NOUNS=PERSON.concat(ANIM,THING);
+
+/* c: P = Person, A = Tier, T = Sache; sep = trennbarer Teil; only = nur diese Nomen */
+const HABEN=["habe","hast","hat","haben","habt","haben"];
+const SEIN=["bin","bist","ist","sind","seid","sind"];
+const VB=[
+ {f:HABEN,c:"PAT"},
+ {s:"such",c:"PAT"},
+ {f:["sehe","siehst","sieht","sehen","seht","sehen"],c:"PAT"},
+ {s:"lieb",c:"PA"},
+ {f:["mag","magst","mag","mögen","mögt","mögen"],c:"PA"},
+ {f:["mag","magst","mag","mögen","mögt","mögen"],c:"T",only:["Kaffee","Tee"]},
+ {s:"besuch",c:"P"},{s:"kenn",c:"P"},{s:"frag",c:"P"},
+ {f:["treffe","triffst","trifft","treffen","trefft","treffen"],c:"P"},
+ {f:["lade","lädst","lädt","laden","ladet","laden"],c:"P",sep:"ein"},
+ {s:"ruf",c:"P",sep:"an"},{s:"hol",c:"P",sep:"ab"},
+ {s:"find",t:1,c:"TA"},
+ {s:"brauch",c:"T"},{s:"kauf",c:"T"},
+ {f:["nehme","nimmst","nimmt","nehmen","nehmt","nehmen"],c:"T"},
+ {s:"verlier",c:"T"},
+ {f:["vergesse","vergisst","vergisst","vergessen","vergesst","vergessen"],c:"T"},
+ {s:"bring",c:"T",sep:"mit"},
+ {f:["lese","liest","liest","lesen","lest","lesen"],c:"T",only:["Buch","Heft","Bücher","Hefte"]},
+ {s:"trink",c:"T",only:["Kaffee","Tee"]}
+];
+function conj(vb,p){
+  if(vb.f)return vb.f[p];
+  const E=vb.t?["e","est","et","en","et","en"]:["e","st","t","en","t","en"];
+  return vb.s+E[p];
+}
+const V={zeig:{s:"zeig"},wohn:{s:"wohn"},komm:{s:"komm"},such:{s:"such"},hab:{f:HABEN}};
+const ADD=(stem,e)=>(stem==="euer"&&e)?"eur"+e:stem+e;
+const END={nom:{m:"",f:"e",n:"",pl:"e"},akk:{m:"en",f:"e",n:"",pl:"e"}};
+const PARTNER={mein:"dein",dein:"mein",sein:"ihr",ihr:"sein",unser:"euer",euer:"unser",Ihr:"ihr"};
+const GL={m:"maskulin",f:"feminin",n:"neutral",pl:"Plural"};
+const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+const lowerSubj=n=>(["Ich","Du","Wir","Ihr"].includes(n)||n.startsWith("Das "))?n.charAt(0).toLowerCase()+n.slice(1):n;
+
+function nomSentence(ow,name,noun){
+  const pl=noun.g==="pl",be=pl?"sind":"ist",hei=pl?"heißen":"heißt",N=noun.w;
+  const living=noun.cat!=="T",p=ow.p,fr=[];
+  if(ow.formal){
+    fr.push({t:name+", "+be+" das ___ "+N+"?"});
+    fr.push({t:name+", zeigen Sie ein Foto? "+cap(be)+" das ___ "+N+"?"});
+    if(living)fr.push({t:name+", wie "+hei+" ___ "+N+"?"});
+    else fr.push({t:name+", wo "+be+" ___ "+N+"?"});
+  }else{
+    const S=name;
+    fr.push({t:S+" "+conj(V.zeig,p)+" ein Foto. Das "+be+" ___ "+N+"."});
+    if(living){
+      fr.push({t:S+" "+conj(V.wohn,p)+" in Berlin. ___ "+N+" "+be+" in Hamburg.",i:1});
+      fr.push({t:S+" "+conj(V.komm,p)+" aus Spanien. ___ "+N+" "+be+" auch aus Spanien.",i:1});
+      fr.push({t:S+" "+SEIN[p]+" müde. ___ "+N+" "+be+" auch müde.",i:1});
+    }else{
+      fr.push({t:S+" "+conj(V.hab,p)+" ein Problem: ___ "+N+" "+be+" weg.",i:1});
+      fr.push({t:S+" "+conj(V.such,p)+" etwas. Wo "+be+" ___ "+N+"?"});
+    }
+  }
+  return pick(fr);
+}
+function akkSentence(ow,name,noun){
+  const cand=VB.filter(v=>v.c.includes(noun.cat)&&(!v.only||v.only.includes(noun.w)));
+  const vb=pick(cand),vf=conj(vb,ow.p),part=vb.sep?" "+vb.sep:"";
+  if(ow.formal)return{t:name+", "+vf+" Sie ___ "+noun.w+part+"?"};
+  if(Math.random()<.4){
+    const adv=pick(["Heute","Morgen","Am Samstag","Jetzt","Am Abend"]);
+    return{t:adv+" "+vf+" "+lowerSubj(name)+" ___ "+noun.w+part+"."};
+  }
+  return{t:name+" "+vf+" ___ "+noun.w+part+"."};
+}
+function make(ow,kas,g){
+  const name=pick(ow.names);
+  const noun=pick(NOUNS.filter(x=>x.g===g));
+  const fr=kas==="akk"?akkSentence(ow,name,noun):nomSentence(ow,name,noun);
+  const e=END[kas][noun.g],fix=s=>fr.i?cap(s):s;
+  const correct=fix(ADD(ow.stem,e));
+  const e2=pick(["","e","en"].filter(x=>x!==e));
+  const opts=shuffle([correct,fix(ADD(ow.stem,e2)),fix(ADD(PARTNER[ow.stem],e))]);
+  const endTxt=e===""?"keine Endung":"Endung „-"+e+"“";
+  const kTxt=kas==="nom"?"Nominativ":"Akkusativ (Wen oder was …?)";
+  let ex="Besitzer: "+ow.hint(name)+" → „"+ow.stem+"“. „"+noun.w+"“ ist "+GL[noun.g]+" ("+kTxt+") → "+endTxt+": "+correct+" "+noun.w+".";
+  if(kas==="akk"&&e!=="en")ex+=" Nur maskuline Nomen verändern sich im Akkusativ.";
+  return{s:fr.t,h:"Hinweis: "+ow.hint(name),o:opts,a:opts.indexOf(correct),e:ex};
+}
+
+/* 20 Fragen, die alles abdecken: jeder Besitzer (9 Typen) mind. 2x,
+   jede Kombination aus Kasus (Nom./Akk.) und Genus (m/f/n/Pl.) 2x */
+function build(){
+  const ownersL=shuffle(OWNERS.concat(OWNERS,shuffle(OWNERS).slice(0,2)));
+  const combos=[];
+  ["nom","akk"].forEach(k=>["m","f","n","pl"].forEach(g=>combos.push([k,g],[k,g])));
+  while(combos.length<20)combos.push([pick(["nom","akk"]),pick(["m","f","n","pl"])]);
+  const comboL=shuffle(combos),seen=new Set(),out=[];
+  for(let k=0;k<20;k++){
+    let q,t=0;
+    do{q=make(ownersL[k],comboL[k][0],comboL[k][1])}while(seen.has(q.s)&&t++<50);
+    seen.add(q.s);out.push(q);
+  }
+  return out;
+}
+
+/* ---------- Ablauf ---------- */
+let Q=[],i=0,pts=0,log=[];
+const $=id=>document.getElementById(id);
+function begin(){
+  Q=build();i=0;pts=0;log=[];
+  $("result").classList.add("hidden");$("quiz").classList.remove("hidden");
+  window.scrollTo(0,0);
+  show();
+}
+function show(){
+  const q=Q[i];
+  $("count").textContent="Frage "+(i+1)+" von "+Q.length;
+  $("prog").style.width=(i/Q.length*100)+"%";
+  $("q").textContent=q.s;
+  $("hint").textContent=q.h;
+  $("fb").className="fb hidden";
+  $("next").className="next hidden";
+  const box=$("opts");box.innerHTML="";
+  q.o.forEach((t,k)=>{
+    const b=document.createElement("button");
+    b.className="opt";b.textContent=t;
+    b.onclick=()=>choose(k);
+    box.appendChild(b);
+  });
+}
+function choose(k){
+  const q=Q[i],good=k===q.a;
+  if(good)pts++;
+  log.push({q,k,good});
+  [...$("opts").children].forEach((b,n)=>{
+    b.disabled=true;
+    if(n===q.a)b.classList.add("ok");
+    else if(n===k)b.classList.add("no");
+  });
+  const fb=$("fb");
+  fb.className="fb "+(good?"ok":"no");
+  fb.innerHTML="<b>"+(good?"Richtig!":"Leider falsch.")+"</b>"+(good?"":"Richtig ist: "+q.o[q.a]+". ")+q.e;
+  const n=$("next");
+  n.textContent=i<Q.length-1?"Weiter":"Ergebnis anzeigen";
+  n.className="next";n.focus();
+}
+$("next").onclick=()=>{i++;i<Q.length?show():finish()};
+function grade(p){
+  const r=p/Q.length;
+  if(r>=.92)return["1","sehr gut"];
+  if(r>=.81)return["2","gut"];
+  if(r>=.67)return["3","befriedigend"];
+  if(r>=.50)return["4","ausreichend"];
+  if(r>=.30)return["5","mangelhaft"];
+  return["6","ungenügend"];
+}
+function finish(){
+  $("quiz").classList.add("hidden");
+  const g=grade(pts),pct=Math.round(pts/Q.length*100);
+  const wrong=log.filter(x=>!x.good);
+  let h='<p class="sub" style="margin:0">Dein Ergebnis</p><div class="note">Note '+g[0]+'</div><p style="margin:4px 0 12px"><b>'+g[1]+'</b> – '+pts+' von '+Q.length+' Punkten ('+pct+' %)</p>';
+  if(wrong.length){
+    h+='<p><b>Das solltest du wiederholen:</b></p>';
+    wrong.forEach(x=>{h+='<div class="rev">'+x.q.s.replace("___","<b>"+x.q.o[x.q.a]+"</b>")+'<small>Deine Antwort: '+x.q.o[x.k]+'. '+x.q.e+'</small></div>'});
+  }else{
+    h+='<p>Alles richtig. Sehr gut gemacht!</p>';
+  }
+  h+='<button class="next" id="again">Neue Runde mit neuen Sätzen</button>';
+  const r=$("result");r.innerHTML=h;r.classList.remove("hidden");
+  $("again").onclick=begin;
+}
+begin();
+</script>
+</body>
+</html>
